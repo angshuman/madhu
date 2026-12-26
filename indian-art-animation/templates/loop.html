@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>loop</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #16110c;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+    noscript { color: #c9b79a; margin: 16px; max-width: 40ch; text-align: center; }
+    canvas {
+      width: min(100vmin - 24px, 1080px);
+      height: auto;
+      aspect-ratio: 1;
+      background: #e7d7b3;
+      box-shadow: 0 12px 40px #0008;
+    }
+    .bar {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      color: #c9b79a;
+      font-size: 13px;
+    }
+    button {
+      background: #c9b79a;
+      color: #16110c;
+      border: 0;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font: inherit;
+    }
+    button:disabled { opacity: 0.5; cursor: wait; }
+  </style>
+</head>
+<body>
+  <noscript>Open this file in a browser with JavaScript on. The painting is drawn in code.</noscript>
+  <canvas id="c" width="1080" height="1080"></canvas>
+  <div class="bar">
+    <button type="button" id="export">Export one loop (WebM)</button>
+    <span id="status"></span>
+  </div>
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const LOOP = 8;
+    const TAU = Math.PI * 2;
+
+    function rng(seed) {
+      let s = seed | 0;
+      return () => {
+        s = (Math.imul(s, 1664525) + 1013904223) | 0;
+        return (s >>> 0) / 4294967296;
+      };
+    }
+    function boil(t) {
+      return Math.floor(t * 7.5);
+    }
+    function lerp(a, b, x) {
+      return a + (b - a) * x;
+    }
+
+    // Replace this function. t is seconds in [0, LOOP).
+    function draw(ctx, t) {
+      ctx.fillStyle = "#e7d7b3";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let start = performance.now();
+    function frame(now) {
+      const t = reduced ? 0 : ((now - start) / 1000) % LOOP;
+      draw(ctx, t);
+      requestAnimationFrame(frame);
+    }
+    draw(ctx, 0);
+    requestAnimationFrame(frame);
+
+    document.getElementById("export").addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      const status = document.getElementById("status");
+      btn.disabled = true;
+      status.textContent = "recording…";
+      start = performance.now();
+      const stream = canvas.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : "video/webm";
+      const rec = new MediaRecorder(stream, { mimeType: mime });
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      rec.start();
+      await new Promise((r) => setTimeout(r, LOOP * 1000 + 80));
+      rec.stop();
+      await new Promise((r) => { rec.onstop = r; });
+      const blob = new Blob(chunks, { type: mime });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "loop.webm";
+      a.click();
+      status.textContent = "saved";
+      btn.disabled = false;
+    });
+  </script>
+</body>
+</html>
